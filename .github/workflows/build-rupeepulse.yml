@@ -1,0 +1,60 @@
+name: Build RupeePulse APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "RupeePulse-Android-Project.zip"
+      - ".github/workflows/build-rupeepulse.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check project archive
+        run: test -f RupeePulse-Android-Project.zip
+
+      - name: Extract Android project
+        run: |
+          mkdir -p RupeePulse-Android
+          unzip -o RupeePulse-Android-Project.zip -d RupeePulse-Android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Locate and build Android project
+        id: build
+        shell: bash
+        run: |
+          ROOT="$(find RupeePulse-Android -name settings.gradle -type f -print -quit | xargs dirname)"
+          test -n "$ROOT"
+          test -f "$ROOT/app/build.gradle"
+          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+          gradle --no-daemon -p "$ROOT" assembleDebug
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RupeePulse-APK
+          path: ${{ steps.build.outputs.root }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
